@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DompetKeluarga — PWA Keuangan Keluarga</title>
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DompetKeluarga" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html, body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 55%, #f8fafc 100%);
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    .safe-header { padding-top: calc(0.75rem + var(--safe-top)); }
+    .safe-main { padding-bottom: calc(5rem + var(--safe-bottom)); }
+    .tab-active { background: linear-gradient(135deg, #10b981, #0d9488); color: #fff; }
+    .tab-inactive { background: #f1f5f9; color: #334155; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #pdfPreviewPaper, #pdfPreviewPaper * { visibility: visible !important; }
+      #pdfPreviewPaper { position: fixed; inset: 0; padding: 20px; background: #fff; }
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- LOGIN GMAIL ONLY -->
+  <section id="loginScreen" class="min-h-[100dvh] flex items-center justify-center p-4 bg-gradient-to-br from-emerald-600 via-teal-600 to-slate-900">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-5">
+        <img src="./icon-192.png" alt="Logo DompetKeluarga" class="w-12 h-12 rounded-2xl shadow" />
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">DompetKeluarga</h1>
+          <p class="text-xs text-slate-500">Aplikasi PWA • Khusus Akun Gmail</p>
+        </div>
+      </div>
+
+      <form id="gmailLoginForm" onsubmit="event.preventDefault(); loginWithGmailOnly();" class="space-y-3">
+        <div>
+          <label for="gmailInput" class="block text-xs font-semibold text-slate-700 mb-1">Alamat Gmail (@gmail.com)</label>
+          <input id="gmailInput" type="email" required autocomplete="email" placeholder="namaanda@gmail.com"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label for="roomCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">Kode Ruang Keluarga</label>
+          <input id="roomCodeInput" type="text" value="DK-2026" maxlength="20"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-lg shadow-emerald-600/25 transition">
+          Masuk dengan Gmail
+        </button>
+      </form>
+
+      <button id="loginInstallBtn" type="button" onclick="installPwa()"
+        class="w-full mt-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">
+        Install Aplikasi di HP
+      </button>
+
+      <p id="loginError" class="hidden mt-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></p>
+      <p class="mt-4 text-[11px] text-slate-400 leading-relaxed">
+        Hanya menerima alamat <strong>@gmail.com</strong>. Data tersimpan lokal (offline-first) di perangkat dan bisa dicadangkan/dipindahkan lewat file <strong>.JSON</strong>.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN APP -->
+  <div id="appShell" class="hidden min-h-[100dvh] flex-col">
+    <header class="safe-header sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-6xl mx-auto px-4 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <img src="./icon-192.png" alt="DK" class="w-9 h-9 rounded-xl" />
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm text-slate-900">DompetKeluarga</span>
+              <span id="netBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Offline-Ready</span>
+            </div>
+            <p id="sessionInfo" class="text-[11px] text-slate-500 truncate max-w-[240px] sm:max-w-md"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="installPwa()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Install</button>
+          <button type="button" onclick="exportJson()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">Ekspor JSON</button>
+          <label class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">
+            Impor JSON
+            <input type="file" accept=".json,application/json" onchange="importJson(event)" class="hidden" />
+          </label>
+          <button type="button" onclick="openPdfModal()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">PDF</button>
+          <button type="button" onclick="logoutGmail()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-600 border border-rose-200">Keluar</button>
+        </div>
+      </div>
+      <div class="max-w-6xl mx-auto px-4 pb-2.5 flex gap-1.5 overflow-x-auto">
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn tab-active px-3 py-1.5 rounded-lg text-xs font-semibold">Dasbor</button>
+        <button data-tab="transaksi" onclick="switchTab('transaksi')" class="tab-btn tab-inactive px-3 py-1.5 rounded-lg text-xs font-semibold">Transaksi</button>
+        <button data-tab="kantong" onclick="switchTab('kantong')" class="tab-btn tab-inactive px-3 py-1.5 rounded-lg text-xs font-semibold">Kantong &amp; Anggaran</button>
+      </div>
+    </header>
+
+    <main class="safe-main max-w-6xl w-full mx-auto px-4 py-4 space-y-4 flex-1">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-2xl border border-slate-200">
+        <div class="flex items-center gap-2 flex-wrap">
+          <input id="monthFilter" type="month" onchange="renderAll()" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50" />
+          <select id="pocketFilter" onchange="renderAll()" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50"></select>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openTxModal('pengeluaran')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white">+ Pengeluaran</button>
+          <button type="button" onclick="openTxModal('pemasukan')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">+ Pemasukan</button>
+        </div>
+      </div>
+
+      <!-- DASHBOARD -->
+      <section id="tab-dashboard" class="space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-emerald-600 text-white p-4 rounded-2xl">
+            <p class="text-xs text-emerald-100">Pemasukan</p>
+            <p id="kpiIncome" class="text-lg font-bold mt-1">Rp 0</p>
+          </div>
+          <div class="bg-rose-600 text-white p-4 rounded-2xl">
+            <p class="text-xs text-rose-100">Pengeluaran</p>
+            <p id="kpiExpense" class="text-lg font-bold mt-1">Rp 0</p>
+          </div>
+          <div class="bg-indigo-600 text-white p-4 rounded-2xl">
+            <p class="text-xs text-indigo-100">Saldo Bersih</p>
+            <p id="kpiBalance" class="text-lg font-bold mt-1">Rp 0</p>
+          </div>
+          <div class="bg-amber-500 text-white p-4 rounded-2xl">
+            <p class="text-xs text-amber-50">Rasio Tabungan</p>
+            <p id="kpiRate" class="text-lg font-bold mt-1">0%</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 h-64"><canvas id="barChart"></canvas></div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 h-64"><canvas id="pieChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- TRANSAKSI -->
+      <section id="tab-transaksi" class="hidden bg-white p-4 rounded-2xl border border-slate-200">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+          <h2 class="text-sm font-bold">Riwayat Transaksi</h2>
+          <input id="txSearch" oninput="renderTxTable()" type="text" placeholder="Cari keterangan / kategori..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 w-60" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-500 border-b">
+              <tr>
+                <th class="p-2">Tanggal</th>
+                <th class="p-2">Keterangan</th>
+                <th class="p-2">Kategori</th>
+                <th class="p-2">Kantong</th>
+                <th class="p-2 text-right">Nominal</th>
+                <th class="p-2 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="txBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- KANTONG & ANGGARAN -->
+      <section id="tab-kantong" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+          <div class="flex justify-between items-center">
+            <h2 class="text-sm font-bold">Anggota / Kantong</h2>
+            <button type="button" onclick="addMember()" class="text-xs px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold">+ Tambah</button>
+          </div>
+          <div id="memberBox" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+          <div class="flex justify-between items-center">
+            <h2 class="text-sm font-bold">Batas Anggaran Bulanan</h2>
+            <button type="button" onclick="addBudget()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 text-white font-semibold">+ Tambah</button>
+          </div>
+          <div id="budgetBox" class="space-y-2 text-xs"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL TRANSAKSI -->
+  <div id="txModal" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+      <h3 id="txModalTitle" class="text-base font-bold">Tambah Transaksi</h3>
+      <input id="txType" type="hidden" value="pengeluaran" />
+      <input id="txDate" type="date" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs" />
+      <input id="txDesc" type="text" placeholder="Keterangan" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs" />
+      <input id="txCat" type="text" placeholder="Kategori (Makan, Gaji, Tagihan)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs" />
+      <select id="txPocket" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white"></select>
+      <input id="txAmount" type="number" placeholder="Nominal (Rp)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeTxModal()" class="px-3 py-2 rounded-lg text-xs bg-slate-100">Batal</button>
+        <button type="button" onclick="saveTx()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PDF -->
+  <div id="pdfModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-sm font-bold">Laporan PDF Bulanan</h3>
+        <div class="flex gap-2">
+          <button type="button" onclick="downloadPdf()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Unduh .PDF</button>
+          <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 text-white">Print</button>
+          <button type="button" onclick="closePdfModal()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-100">Tutup</button>
+        </div>
+      </div>
+      <div id="pdfPreviewPaper" class="p-4 border rounded-xl text-xs space-y-3">
+        <div class="flex justify-between">
+          <div>
+            <p class="font-bold text-emerald-700 text-sm">DompetKeluarga</p>
+            <p id="pdfEmail" class="text-slate-500"></p>
+          </div>
+          <p id="pdfPeriod" class="font-semibold"></p>
+        </div>
+        <div id="pdfSummary" class="grid grid-cols-3 gap-2 text-center font-semibold"></div>
+        <table class="w-full border-collapse text-left">
+          <thead><tr class="bg-slate-100"><th class="p-1.5 border">Tanggal</th><th class="p-1.5 border">Keterangan</th><th class="p-1.5 border">Kantong</th><th class="p-1.5 border text-right">Nominal</th></tr></thead>
+          <tbody id="pdfBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'dompetkeluarga_gmail_pwa_v1';
+    const TODAY = new Date().toISOString().slice(0, 10);
+    const MONTH = new Date().toISOString().slice(0, 7);
+    const DEFAULT_STATE = {
+      gmail: '',
+      roomCode: 'DK-2026',
+      members: [],
+      budgets: {},
+      transactions: []
+    };
+    let state = JSON.parse(localStorage.getItem(KEY) || 'null') || structuredClone(DEFAULT_STATE);
+    let charts = {};
+    let deferredPrompt = null;
+
+    const fmt = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function isValidGmail(email) {
+      return /^[a-z0-9._%+-]+@gmail\.com$/i.test(String(email || '').trim());
+    }
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    }
+
+    function loginWithGmailOnly() {
+      const gmail = (document.getElementById('gmailInput').value || '').trim().toLowerCase();
+      const roomCode = (document.getElementById('roomCodeInput').value || 'DK-2026').trim().toUpperCase();
+      const errEl = document.getElementById('loginError');
+      if (!isValidGmail(gmail)) {
+        errEl.textContent = 'Login ditolak: hanya alamat Gmail (@gmail.com) yang diperbolehkan.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      state.gmail = gmail;
+      state.roomCode = roomCode || 'DK-2026';
+      const label = gmail.split('@')[0];
+      if (!state.members.some(m => m.email === gmail)) {
+        state.members.push({ id: 'm_' + Date.now(), name: label, email: gmail });
+      }
+      save();
+      showApp();
+    }
+
+    function logoutGmail() {
+      state.gmail = '';
+      save();
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    function showApp() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('appShell').classList.add('flex');
+      document.getElementById('monthFilter').value = MONTH;
+      document.getElementById('sessionInfo').textContent = `${state.gmail} • Ruang ${state.roomCode}`;
+      renderAll();
+    }
+
+    function pockets() {
+      const list = state.members.map(m => m.name);
+      if (state.members.length >= 2) list.push('Kantong Bersama');
+      return list.length ? list : ['Utama'];
+    }
+
+    function filteredTx() {
+      const m = document.getElementById('monthFilter').value;
+      const p = document.getElementById('pocketFilter').value;
+      return state.transactions.filter(t => (!m || t.date.startsWith(m)) && (!p || p === 'ALL' || t.pocket === p));
+    }
+
+    function renderAll() {
+      const pList = pockets();
+      const pf = document.getElementById('pocketFilter');
+      const prev = pf.value || 'ALL';
+      pf.innerHTML = '<option value="ALL">Semua Kantong</option>' + pList.map(x => `<option value="${x}">${x}</option>`).join('');
+      pf.value = pList.includes(prev) || prev === 'ALL' ? prev : 'ALL';
+      document.getElementById('txPocket').innerHTML = pList.map(x => `<option value="${x}">${x}</option>`).join('');
+
+      const txs = filteredTx();
+      const inc = txs.filter(t => t.type === 'pemasukan').reduce((s, t) => s + t.amount, 0);
+      const exp = txs.filter(t => t.type === 'pengeluaran').reduce((s, t) => s + t.amount, 0);
+      const bal = inc - exp;
+      const rate = inc > 0 ? Math.round((bal / inc) * 100) : 0;
+
+      document.getElementById('kpiIncome').textContent = fmt(inc);
+      document.getElementById('kpiExpense').textContent = fmt(exp);
+      document.getElementById('kpiBalance').textContent = fmt(bal);
+      document.getElementById('kpiRate').textContent = rate + '%';
+
+      renderCharts(txs, inc, exp);
+      renderTxTable();
+      renderMembers();
+      renderBudgets(txs);
+    }
+
+    function renderCharts(txs, inc, exp) {
+      if (typeof Chart === 'undefined') return;
+      ['bar', 'pie'].forEach(k => { if (charts[k]) charts[k].destroy(); });
+      charts.bar = new Chart(document.getElementById('barChart'), {
+        type: 'bar',
+        data: { labels: ['Pemasukan', 'Pengeluaran'], datasets: [{ data: [inc, exp], backgroundColor: ['#10b981', '#e11d48'], borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+      const cat = {};
+      txs.filter(t => t.type === 'pengeluaran').forEach(t => { cat[t.category] = (cat[t.category] || 0) + t.amount; });
+      charts.pie = new Chart(document.getElementById('pieChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(cat).length ? Object.keys(cat) : ['Kosong'], datasets: [{ data: Object.values(cat).length ? Object.values(cat) : [1], backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#e11d48', '#8b5cf6'] }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function renderTxTable() {
+      const q = (document.getElementById('txSearch').value || '').toLowerCase();
+      const rows = filteredTx().filter(t => t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q));
+      document.getElementById('txBody').innerHTML = rows.map(t => `
+        <tr>
+          <td class="p-2">${t.date}</td>
+          <td class="p-2 font-medium">${t.desc}</td>
+          <td class="p-2">${t.category}</td>
+          <td class="p-2">${t.pocket}</td>
+          <td class="p-2 text-right font-semibold ${t.type === 'pemasukan' ? 'text-emerald-600' : 'text-rose-600'}">${t.type === 'pemasukan' ? '+' : '-'}${fmt(t.amount)}</td>
+          <td class="p-2 text-center"><button onclick="delTx('${t.id}')" class="text-rose-600 hover:underline">Hapus</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>';
+    }
+
+    function openTxModal(type) {
+      document.getElementById('txType').value = type;
+      document.getElementById('txModalTitle').textContent = type === 'pemasukan' ? 'Tambah Pemasukan' : 'Tambah Pengeluaran';
+      document.getElementById('txDate').value = TODAY;
+      document.getElementById('txDesc').value = '';
+      document.getElementById('txCat').value = type === 'pemasukan' ? 'Gaji' : 'Makan';
+      document.getElementById('txAmount').value = '';
+      document.getElementById('txModal').classList.remove('hidden');
+    }
+    function closeTxModal() { document.getElementById('txModal').classList.add('hidden'); }
+
+    function saveTx() {
+      const desc = document.getElementById('txDesc').value.trim();
+      const amount = Number(document.getElementById('txAmount').value || 0);
+      if (!desc || amount <= 0) return alert('Lengkapi keterangan dan nominal.');
+      state.transactions.unshift({
+        id: 'tx_' + Date.now(),
+        date: document.getElementById('txDate').value || TODAY,
+        type: document.getElementById('txType').value,
+        desc,
+        category: document.getElementById('txCat').value.trim() || 'Umum',
+        pocket: document.getElementById('txPocket').value,
+        amount
+      });
+      save();
+      closeTxModal();
+      renderAll();
+    }
+    function delTx(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      save();
+      renderAll();
+    }
+
+    function renderMembers() {
+      document.getElementById('memberBox').innerHTML = state.members.map(m => `
+        <div class="flex justify-between items-center p-2.5 rounded-xl border bg-slate-50">
+          <div><p class="font-semibold">${m.name}</p><p class="text-slate-500">${m.email}</p></div>
+          <button onclick="delMember('${m.id}')" class="text-rose-600 hover:underline">Hapus</button>
+        </div>
+      `).join('') || '<p class="text-slate-400">Belum ada anggota.</p>';
+    }
+    function addMember() {
+      const email = (prompt('Masukkan Gmail anggota (@gmail.com):') || '').trim().toLowerCase();
+      if (!isValidGmail(email)) return alert('Harus berupa alamat @gmail.com');
+      const name = (prompt('Nama panggilan kantong:', email.split('@')[0]) || email.split('@')[0]).trim();
+      state.members.push({ id: 'm_' + Date.now(), name, email });
+      save();
+      renderAll();
+    }
+    function delMember(id) {
+      state.members = state.members.filter(m => m.id !== id);
+      save();
+      renderAll();
+    }
+
+    function renderBudgets(txs) {
+      const entries = Object.entries(state.budgets || {});
+      document.getElementById('budgetBox').innerHTML = entries.map(([cat, limit]) => {
+        const used = txs.filter(t => t.type === 'pengeluaran' && t.category.toLowerCase() === cat.toLowerCase()).reduce((s, t) => s + t.amount, 0);
+        const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+        return `<div class="p-2.5 rounded-xl border space-y-1">
+          <div class="flex justify-between font-semibold"><span>${cat}</span><span>${fmt(used)} / ${fmt(limit)}</span></div>
+          <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-2 ${pct >= 90 ? 'bg-rose-600' : 'bg-emerald-600'}" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join('') || '<p class="text-slate-400">Belum ada anggaran.</p>';
+    }
+    function addBudget() {
+      const cat = (prompt('Nama kategori anggaran:') || '').trim();
+      if (!cat) return;
+      const limit = Number((prompt('Batas bulanan (Rp):', '1000000') || '0').replace(/[^0-9]/g, ''));
+      state.budgets[cat] = limit;
+      save();
+      renderAll();
+    }
+
+    function switchTab(tab) {
+      ['dashboard', 'transaksi', 'kantong'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab));
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('tab-active', b.dataset.tab === tab);
+        b.classList.toggle('tab-inactive', b.dataset.tab !== tab);
+      });
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `DompetKeluarga_${state.roomCode}_${TODAY}.json`;
+      a.click();
+    }
+    function importJson(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const data = JSON.parse(String(r.result || '{}'));
+          if (!Array.isArray(data.transactions)) return alert('File JSON tidak valid.');
+          state = Object.assign(structuredClone(DEFAULT_STATE), data);
+          save();
+          renderAll();
+          alert('Data JSON berhasil dipulihkan.');
+        } catch { alert('Gagal membaca file JSON.'); }
+      };
+      r.readAsText(file);
+      e.target.value = '';
+    }
+
+    function openPdfModal() {
+      const txs = filteredTx();
+      const inc = txs.filter(t => t.type === 'pemasukan').reduce((s, t) => s + t.amount, 0);
+      const exp = txs.filter(t => t.type === 'pengeluaran').reduce((s, t) => s + t.amount, 0);
+      document.getElementById('pdfEmail').textContent = `${state.gmail} • ${state.roomCode}`;
+      document.getElementById('pdfPeriod').textContent = document.getElementById('monthFilter').value;
+      document.getElementById('pdfSummary').innerHTML = `
+        <div class="p-2 bg-emerald-50 rounded text-emerald-700">Masuk: ${fmt(inc)}</div>
+        <div class="p-2 bg-rose-50 rounded text-rose-700">Keluar: ${fmt(exp)}</div>
+        <div class="p-2 bg-slate-100 rounded text-slate-800">Sisa: ${fmt(inc - exp)}</div>`;
+      document.getElementById('pdfBody').innerHTML = txs.map(t => `
+        <tr><td class="p-1.5 border">${t.date}</td><td class="p-1.5 border">${t.desc}</td><td class="p-1.5 border">${t.pocket}</td><td class="p-1.5 border text-right">${t.type === 'pemasukan' ? '+' : '-'}${fmt(t.amount)}</td></tr>`).join('');
+      document.getElementById('pdfModal').classList.remove('hidden');
+    }
+    function closePdfModal() { document.getElementById('pdfModal').classList.add('hidden'); }
+    function downloadPdf() {
+      if (!window.jspdf) return alert('Gunakan tombol Print untuk menyimpan PDF.');
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const txs = filteredTx();
+      doc.text(`DompetKeluarga (${state.gmail})`, 14, 16);
+      doc.autoTable({ startY: 22, head: [['Tanggal', 'Keterangan', 'Kantong', 'Nominal']], body: txs.map(t => [t.date, t.desc, t.pocket, (t.type === 'pemasukan' ? '+' : '-') + fmt(t.amount)]) });
+      doc.save(`DompetKeluarga_${document.getElementById('monthFilter').value}.pdf`);
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+    async function installPwa() {
+      if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice.catch(() => null); deferredPrompt = null; return; }
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      alert(ios ? 'Di iPhone/Safari: ketuk Share (kotak panah) lalu pilih "Add to Home Screen".' : 'Di Android/Chrome: ketuk menu ⋮ lalu pilih "Install app".');
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+
+    if (isValidGmail(state.gmail)) {
+      showApp();
+    } else {
+      document.getElementById('roomCodeInput').value = state.roomCode || 'DK-2026';
+    }
+  </script>
+</body>
+</html>
